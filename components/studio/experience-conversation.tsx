@@ -118,8 +118,10 @@ export function ExperienceConversation({
   }
 
   return (
-    <section aria-labelledby={`${fieldId}-title`} className="min-w-0 lg:sticky lg:top-6">
-      <div className="rounded-[1.6rem] bg-[#fffaf3]/90 p-4 shadow-[0_16px_36px_rgb(90_70_45/0.08)] sm:p-5">
+    <section aria-labelledby={`${fieldId}-title`} className="min-w-0">
+      <details className="rounded-3xl border border-studio-line bg-studio-paper p-4 sm:p-5">
+        <summary className="cursor-pointer list-none font-serif text-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-coral [&::-webkit-details-marker]:hidden">Reflect with Curitopia</summary>
+      <div className="mt-4">
         <Eyebrow>Conversation</Eyebrow>
         <h3 id={`${fieldId}-title`} className="mt-2 font-serif text-2xl leading-tight">What is happening</h3>
         <p className="mt-2 text-sm leading-relaxed text-studio-body">{conversationVisitNote} The North Star and phrases stay.</p>
@@ -177,6 +179,7 @@ export function ExperienceConversation({
           <button type="submit" className={`${coralButton} mt-3 min-h-11`} disabled={thinking || !draft.trim()}>Send</button>
         </form>
       </div>
+      </details>
     </section>
   )
 }

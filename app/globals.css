@@ -83,6 +83,70 @@
 
 * { @apply border-border outline-ring/50; }
 html { background: var(--color-studio-cream); }
+
+.curiosity-workspace {
+  --color-studio-cream: #fff8f3;
+  --color-studio-paper: #fffdf9;
+  --color-studio-ivory: #fff8f3;
+  --color-studio-ink: #243835;
+  --color-studio-coral: #8e4e00;
+  --color-studio-coral-hover: #733f00;
+  --color-studio-coral-text: #8e4e00;
+  background: #fff8f3;
+  color: #243835;
+  font-family: var(--font-curiosity-body), "Lato", sans-serif;
+}
+
+.curiosity-workspace :is(h1, h2, h3, h4, .font-serif) {
+  font-family: var(--font-curiosity-display), "Crimson Pro", Georgia, serif;
+}
+
+.curiosity-workspace .font-mono {
+  font-family: var(--font-curiosity-mono), "Source Code Pro", ui-monospace, monospace;
+}
+
+.experience-page {
+  --color-studio-cream: #fff8f3;
+  --color-studio-paper: #fffdf9;
+  --color-studio-ivory: #fff8f3;
+  --color-studio-ink: #243835;
+  --color-studio-coral: #8e4e00;
+  --color-studio-coral-hover: #733f00;
+  --color-studio-coral-text: #8e4e00;
+  background: #fff8f3;
+  color: #243835;
+  font-family: var(--font-curiosity-body), "Lato", sans-serif;
+}
+
+.experience-page :is(h1, h2, h3, h4, .font-serif) {
+  font-family: var(--font-curiosity-display), "Crimson Pro", Georgia, serif;
+}
+
+.experience-page .font-mono {
+  font-family: var(--font-curiosity-mono), "Source Code Pro", ui-monospace, monospace;
+}
+
+.experience-circles {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.experience-circles > [data-circle='control'] { order: 1; }
+.experience-circles > [data-circle='influence'] { order: 2; }
+.experience-circles > [data-circle='concern'] { order: 3; }
+
+.experience-circles > [data-circle='control'] {
+  border-color: #243835;
+}
+
+.experience-circles > [data-circle='influence'] {
+  background: #fff8f3;
+}
+
+.experience-circles > [data-circle='concern'] {
+  background: #fbf4ee;
+}
 body { @apply bg-background font-sans text-foreground; }
 button, input { font: inherit; }
 ::selection { background: var(--color-studio-mint); color: var(--color-studio-ink); }

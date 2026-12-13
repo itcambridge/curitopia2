@@ -1,8 +1,9 @@
 'use client'
 
-import { ArrowLeftRight, ImagePlus, Link2, Pencil, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { coralButton, Eyebrow, quietButton } from '@/components/studio/studio-ui'
+import { ArrowLeftRight, Eraser, ImagePlus, Link2, Pencil, Sparkles, Trash2 } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
+import { ConceptEditor } from '@/components/studio/concept-editor'
+import { coralButton, Eyebrow, IconAction, quietButton } from '@/components/studio/studio-ui'
 import { ExperienceVisualise } from '@/components/studio/experience-visualise'
 import { SuggestionCard, HeldInvitation } from '@/components/studio/experience-suggestions'
 import { TopicCarousel } from '@/components/studio/topic-carousel'
@@ -18,25 +19,26 @@ import {
   reconcileRelationships,
   relationshipCapMessage,
   relationshipSentence,
-  relationshipsForPhrase,
   relationshipVisitNote,
   withoutPhrase,
   type CircleItem,
   type CircleName,
   type PhraseRelationship,
 } from '@/lib/questions/experience-content'
+import { conceptsForCircleItem, displayedConceptForItem } from '@/lib/questions/experience-gallery'
+import { requestCircleNote } from '@/lib/questions/circle-note-client'
 import { addCircleItem, deleteCircleItem, editCircleItem, moveCircleItem, saveNorthStar } from '@/lib/questions/supabase-experience-content'
 import type { HeldExperiment, LandscapeProposal, ProposalActions } from '@/lib/questions/experience-proposals'
-import type { ConceptRecord } from '@/lib/questions/types'
+import type { ConceptRecord, Workspace } from '@/lib/questions/types'
 import { holdExperiment } from '@/lib/questions/experience-proposals'
 import { experimentVisitNote } from '@/lib/questions/experience-facilitator'
 import { focusAddedTopic, focusAfterRemoval, focusMovedTopic, initialTopicFocus, topicIndex } from '@/lib/questions/topic-carousel'
 
 const fieldClass = 'w-full rounded-2xl border border-studio-line bg-studio-cream px-4 py-3 text-base outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-studio-coral'
 const textAction = 'min-h-11 rounded-md px-1 text-sm font-semibold text-studio-ink underline decoration-studio-line underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-coral disabled:opacity-40'
-const topicFace = 'block min-h-11 max-w-full rounded-full bg-[#fffaf3] px-5 py-2.5 text-left font-serif text-lg leading-snug text-studio-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-studio-coral'
-const topicFaceRest = `${topicFace} shadow-[0_10px_22px_rgb(90_70_45/0.1)]`
-const topicFaceOpen = `${topicFace} shadow-[0_0_0_2px_#ff7f50,0_12px_26px_rgb(184_71_42/0.18)]`
+const topicFace = 'flex h-full w-full flex-col overflow-hidden rounded-2xl border border-studio-line bg-[#fffdf9] text-left text-studio-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-coral'
+const topicFaceRest = topicFace
+const topicFaceOpen = `${topicFace} ring-2 ring-[#8e4e00]`
 const detailAction = `${quietButton} flex w-full items-center justify-start gap-2`
 
 function replaceItem(items: CircleItem[], next: CircleItem) {
@@ -46,108 +48,15 @@ function replaceItem(items: CircleItem[], next: CircleItem) {
   }).items
 }
 
-function LinkLines({
-  ground,
-  selectedId,
-  partnerKey,
-}: {
-  ground: HTMLDivElement | null
-  selectedId: string | null
-  partnerKey: string
-}) {
-  const [segments, setSegments] = useState<{ x1: number; y1: number; x2: number; y2: number }[]>([])
-  useLayoutEffect(() => {
-    const partnerIds = partnerKey ? partnerKey.split(',') : []
-    if (!ground || !selectedId || partnerIds.length === 0) {
-      setSegments([])
-      return
-    }
-    function measure() {
-      if (!ground || !selectedId) return
-      const box = ground.getBoundingClientRect()
-      const from = ground.querySelector<HTMLElement>(`[data-phrase-id="${CSS.escape(selectedId)}"]`)
-      if (!from) {
-        setSegments([])
-        return
-      }
-      const start = anchorPoint(from, box)
-      setSegments(partnerIds.flatMap((id) => {
-        const partner = ground.querySelector<HTMLElement>(`[data-phrase-id="${CSS.escape(id)}"]`)
-        if (!partner) return []
-        const end = anchorPoint(partner, box)
-        return [{ x1: start.x, y1: start.y, x2: end.x, y2: end.y }]
-      }))
-    }
-    measure()
-    window.addEventListener('resize', measure)
-    ground.addEventListener('scroll', measure, true)
-    return () => {
-      window.removeEventListener('resize', measure)
-      ground.removeEventListener('scroll', measure, true)
-    }
-  }, [ground, selectedId, partnerKey])
-  if (segments.length === 0) return null
-  return (
-    <svg className="pointer-events-none absolute inset-0 z-0 hidden h-full w-full lg:block" aria-hidden="true">
-      {segments.map((segment) => {
-        const midX = (segment.x1 + segment.x2) / 2
-        const midY = (segment.y1 + segment.y2) / 2
-        const dx = segment.x2 - segment.x1
-        const dy = segment.y2 - segment.y1
-        const length = Math.hypot(dx, dy) || 1
-        const bend = Math.min(42, length * 0.14)
-        const cx = midX - (dy / length) * bend
-        const cy = midY + (dx / length) * bend
-        return (
-          <path key={`${segment.x1}-${segment.y1}-${segment.x2}-${segment.y2}`} d={`M ${segment.x1} ${segment.y1} Q ${cx} ${cy} ${segment.x2} ${segment.y2}`} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" className="text-studio-coral" opacity="0.75" />
-        )
-      })}
-    </svg>
-  )
+const circleCopy: Record<CircleName, string> = {
+  control: 'Things you can directly act upon.',
+  influence: 'Things you can shape through your actions and relationships.',
+  concern: 'Things that matter to you but are outside your direct control.',
 }
 
-function ClearingTerrain() {
-  return (
-    <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 1200 980">
-      <rect width="1200" height="980" fill="#f4efe6" />
-      <path fill="#f7f1e6" d="M0 40 C220 0 380 120 640 70 C900 20 1060 100 1200 50 V240 C980 190 740 270 480 220 C240 170 90 220 0 180 Z" />
-      <path fill="#efe4d4" d="M0 130 C200 80 440 190 700 130 C940 76 1100 150 1200 100 V320 C1000 260 720 350 460 290 C220 230 80 280 0 240 Z" />
-      <path fill="#e5f0e3" d="M0 230 C180 180 400 320 680 250 C920 190 1080 280 1200 220 V500 C980 430 700 540 420 470 C180 410 70 460 0 420 Z" />
-      <path fill="#d3e5d2" d="M0 340 C240 280 480 430 780 350 C1000 290 1120 380 1200 320 V640 C990 560 720 680 440 610 C190 540 70 600 0 550 Z" />
-      <path fill="#c5dac6" opacity="0.8" d="M0 450 C260 390 520 540 820 450 C1020 390 1140 470 1200 420 V760 C1000 680 740 800 460 720 C210 650 80 710 0 660 Z" />
-      <path fill="#ead9c6" d="M0 560 C220 500 480 660 800 560 C1020 490 1140 580 1200 520 V980 H0 Z" />
-      <path fill="#e0cdb6" opacity="0.85" d="M0 700 C280 630 540 790 860 690 C1060 620 1160 710 1200 650 V980 H0 Z" />
-    </svg>
-  )
-}
-
-const regionSpace = {
-  concern: 'px-4 pb-2 pt-2 sm:px-10 lg:grid lg:min-h-48 lg:grid-cols-[12rem_minmax(0,1fr)] lg:items-start lg:gap-x-10 lg:px-12 lg:pb-10 lg:pt-2',
-  influence: 'px-4 py-5 sm:px-10 lg:grid lg:min-h-52 lg:grid-cols-[12rem_minmax(0,1fr)] lg:items-start lg:gap-x-10 lg:px-12 lg:py-10',
-  control: 'px-4 pb-3 pt-4 sm:px-10 lg:grid lg:min-h-48 lg:grid-cols-[12rem_minmax(0,1fr)] lg:items-start lg:gap-x-8 lg:px-12 lg:pb-8 lg:pt-8',
-} as const
-
-function anchorPoint(element: HTMLElement, box: DOMRect) {
-  const rect = element.getBoundingClientRect()
-  const scroller = element.closest<HTMLElement>('[data-topic-scroller]')
-  const view = scroller?.getBoundingClientRect()
-  let left = rect.left
-  let right = rect.right
-  let y = rect.top + rect.height / 2
-  if (view) {
-    const visibleLeft = Math.max(rect.left, view.left)
-    const visibleRight = Math.min(rect.right, view.right)
-    if (visibleRight - visibleLeft < 8) {
-      const x = rect.right <= view.left + 1 ? view.left : view.right
-      const clampedY = Math.min(Math.max(y, view.top), view.bottom)
-      return { x: x - box.left, y: clampedY - box.top }
-    }
-    left = visibleLeft
-    right = visibleRight
-    y = Math.min(Math.max(y, view.top), view.bottom)
-  }
-  return { x: (left + right) / 2 - box.left, y: y - box.top }
-}
+const composerOrder: CircleName[] = ['control', 'influence', 'concern']
+const composerQuiet = 'inline-flex min-h-11 flex-1 items-center justify-center rounded-full border border-studio-line bg-[#fffdf9] px-4 text-sm font-semibold text-studio-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-coral disabled:opacity-40'
+const composerInk = 'inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-studio-ink px-4 text-sm font-semibold text-studio-ivory focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-coral disabled:opacity-40'
 
 export function ExperienceClearing({
   curiosityId,
@@ -161,6 +70,11 @@ export function ExperienceClearing({
   onHold,
   onRecordConcept,
   productionOpen,
+  concepts,
+  workspace,
+  onChange,
+  saving,
+  savedConceptId,
 }: {
   curiosityId: string
   experienceId: string
@@ -173,6 +87,11 @@ export function ExperienceClearing({
   onSettled: (id: string) => void
   onHold: (experiment: HeldExperiment) => void
   onRecordConcept: (concept: ConceptRecord) => Promise<void>
+  concepts: readonly ConceptRecord[]
+  workspace: Workspace
+  onChange: (workspace: Workspace) => void
+  saving: boolean
+  savedConceptId: string | null
 }) {
   const [star, setStar] = useState(northStar)
   const [notes, setNotes] = useState(items)
@@ -183,14 +102,19 @@ export function ExperienceClearing({
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [focus, setFocus] = useState(initialTopicFocus)
   const [visualisingId, setVisualisingId] = useState<string | null>(null)
+  const [imagineNoteId, setImagineNoteId] = useState<string | null>(null)
   const [editingItemId, setEditingItemId] = useState<string | null>(null)
   const [itemDraft, setItemDraft] = useState('')
   const [removingId, setRemovingId] = useState<string | null>(null)
   const [pendingMove, setPendingMove] = useState<CircleName | null>(null)
   const [choosingMove, setChoosingMove] = useState(false)
   const [pendingPartnerId, setPendingPartnerId] = useState<string | null>(null)
-  const [adding, setAdding] = useState<CircleName | null>(null)
-  const [drafts, setDrafts] = useState<Record<CircleName, string>>({ concern: '', influence: '', control: '' })
+  const [detailConceptId, setDetailConceptId] = useState<string | null>(null)
+  const [noteCircle, setNoteCircle] = useState<CircleName>('control')
+  const [noteDraft, setNoteDraft] = useState('')
+  const [suggestion, setSuggestion] = useState<{ circle: CircleName; body: string } | null>(null)
+  const [editingSuggestion, setEditingSuggestion] = useState(false)
+  const [suggestionDraft, setSuggestionDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const starField = useId()
@@ -198,16 +122,9 @@ export function ExperienceClearing({
   const notesRef = useRef(notes)
   const actionsRef = useRef<ProposalActions>(null as unknown as ProposalActions)
   notesRef.current = notes
-  const [groundNode, setGroundNode] = useState<HTMLDivElement | null>(null)
-  const rememberGround = useCallback((node: HTMLDivElement | null) => {
-    setGroundNode(node)
-  }, [])
   const grouped = itemsByCircle(notes)
   const selected = notes.find((item) => item.id === selectedId) ?? null
   const visualising = notes.find((item) => item.id === visualisingId) ?? null
-  const partnerKey = selected
-    ? relationshipsForPhrase(links, selected.id).map((link) => link.fromId === selected.id ? link.toId : link.fromId).join(',')
-    : ''
   const heldSentences = links.flatMap((link) => {
     const sentence = relationshipSentence(link, notes)
     return sentence ? [sentence] : []
@@ -320,15 +237,53 @@ export function ExperienceClearing({
     })
   }
 
-  function addNote(circle: CircleName) {
-    const draft = drafts[circle]
+  function rememberNote(saved: CircleItem) {
+    setNotes((current) => experienceContentView({ northStar: null, items: [...current, saved] }).items)
+    setFocus((current) => focusAddedTopic(current, saved.circle, saved.id))
+  }
+
+  function addNote() {
+    const circle = noteCircle
+    const draft = noteDraft
     void run(async () => {
       const saved = await addCircleItem(experienceId, circle, draft, productionOpen)
-      setNotes((current) => experienceContentView({ northStar: null, items: [...current, saved] }).items)
-      setFocus((current) => focusAddedTopic(current, circle, saved.id))
-      setDrafts((current) => ({ ...current, [circle]: '' }))
-      setAdding(null)
+      rememberNote(saved)
+      setNoteDraft('')
     })
+  }
+
+  function generateNote() {
+    const circle = noteCircle
+    const connections = heldSentences
+    void run(async () => {
+      const suggested = await requestCircleNote({ curiosityId, experienceId, circle, connections })
+      setSuggestion({ circle: suggested.circle, body: suggested.note })
+      setSuggestionDraft(suggested.note)
+      setEditingSuggestion(false)
+    })
+  }
+
+  function acceptSuggestion() {
+    const pending = suggestion
+    if (!pending) return
+    const body = editingSuggestion ? suggestionDraft : pending.body
+    void run(async () => {
+      const saved = await addCircleItem(experienceId, pending.circle, body, productionOpen)
+      rememberNote(saved)
+      setSuggestion(null)
+      setEditingSuggestion(false)
+      setSuggestionDraft('')
+      setNoteDraft('')
+      setImagineNoteId(saved.id)
+      setVisualisingId(saved.id)
+    })
+  }
+
+  function discardSuggestion() {
+    setSuggestion(null)
+    setEditingSuggestion(false)
+    setSuggestionDraft('')
+    setMessage(null)
   }
 
   function saveNote(itemId: string) {
@@ -396,17 +351,18 @@ export function ExperienceClearing({
     setMessage(null)
   }
 
+  const detailConcept = detailConceptId ? concepts.find((concept) => concept.id === detailConceptId) ?? null : null
+
   return (
     <div className="relative min-w-0">
-      <ClearingTerrain />
       <div className="relative z-10">
-      <section className="px-4 pt-6 sm:px-10 sm:pt-8 lg:px-12" aria-labelledby={starField}>
-        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+      <section className="rounded-3xl border border-studio-line bg-studio-paper p-4 sm:p-5" aria-labelledby={starField}>
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div className="min-w-0 max-w-3xl">
             <Eyebrow>North Star</Eyebrow>
-            <h3 id={starField} className={star && !editingStar ? 'sr-only' : 'mt-2 max-w-xl font-serif text-3xl leading-tight tracking-tight'}>A direction for this curiosity</h3>
-            {star && !editingStar ? <blockquote className="relative z-10 mt-2 bg-[#f4efe6] font-serif text-3xl italic leading-snug tracking-tight sm:text-4xl">{star}</blockquote> : null}
-            {!star && !editingStar ? <p className="mt-3 max-w-xl text-base leading-relaxed text-studio-body">A direction can live here.</p> : null}
+            <h3 id={starField} className={star && !editingStar ? 'sr-only' : 'mt-1 font-serif text-2xl leading-tight'}>What are you moving towards?</h3>
+            {star && !editingStar ? <p className="mt-1 font-serif text-xl leading-snug">{star}</p> : null}
+            {!star && !editingStar ? <p className="mt-1 text-sm leading-relaxed text-studio-body">What are you moving towards?</p> : null}
           </div>
           {!editingStar ? (
             <div className="flex flex-wrap gap-2">
@@ -418,8 +374,14 @@ export function ExperienceClearing({
                 </>
               ) : (
                 <>
-                  <button type="button" className={quietButton} disabled={busy} onClick={() => { setEditingStar(true); setStarDraft(star ?? ''); setConfirmingClear(false) }}>{star ? 'Edit' : 'Write a North Star'}</button>
-                  {star ? <button type="button" className={quietButton} disabled={busy} onClick={() => setConfirmingClear(true)}>Clear</button> : null}
+                  <IconAction label="Edit North Star" treatment="quiet" tipAlign="end" disabled={busy} onClick={() => { setEditingStar(true); setStarDraft(star ?? ''); setConfirmingClear(false) }}>
+                    <Pencil aria-hidden="true" />
+                  </IconAction>
+                  {star ? (
+                    <IconAction label="Clear North Star" treatment="quiet" tipAlign="end" disabled={busy} onClick={() => setConfirmingClear(true)}>
+                      <Eraser aria-hidden="true" />
+                    </IconAction>
+                  ) : null}
                 </>
               )}
             </div>
@@ -436,12 +398,6 @@ export function ExperienceClearing({
             </div>
           </form>
         ) : null}
-        <div aria-hidden="true" className="relative mt-5 h-12">
-          <span className="absolute right-[8%] top-1 flex flex-col items-center sm:right-[16%]">
-            <span className="size-3.5 rounded-full bg-studio-coral shadow-[0_0_0_8px_rgba(255,127,80,0.2)]" />
-            <span className="h-24 w-px bg-gradient-to-b from-studio-coral/70 to-transparent" />
-          </span>
-        </div>
         {proposals.some((proposal) => proposal.kind === 'north-star') ? (
           <div className="mt-4 grid gap-3">
             {proposals.filter((proposal) => proposal.kind === 'north-star').map((proposal) => (
@@ -450,23 +406,60 @@ export function ExperienceClearing({
           </div>
         ) : null}
       </section>
-      <section aria-label="Concern, Influence, and Control">
-        <div ref={rememberGround} className="relative">
-          <LinkLines ground={groundNode} selectedId={selectedId} partnerKey={partnerKey} />
-          <div className="relative z-10">
-          {circles.map((circle) => (
-            <div key={circle.id} className={regionSpace[circle.id]}>
-              <div>
-                <Eyebrow>{circle.depth}</Eyebrow>
-                <h3 id={`${starField}-${circle.id}`} className="mt-2 font-serif text-2xl leading-tight">{circle.label}</h3>
-                <p className="mt-1 max-w-xs text-sm leading-relaxed text-studio-body">{circle.hint}</p>
+      <section aria-label="Add a Circle note" className="mt-6 rounded-3xl border border-studio-line bg-[#f6efe6] p-4 sm:p-5">
+        <form onSubmit={(event) => { event.preventDefault(); if (!suggestion) addNote() }}>
+          <label htmlFor={`${starField}-note`} className="text-sm font-semibold">Add a Circle note</label>
+          <input id={`${starField}-note`} value={noteDraft} maxLength={circleItemMaxLength} autoComplete="off" disabled={busy || suggestion !== null} placeholder="e.g., Evening rest, Studio light" onChange={(event) => setNoteDraft(event.target.value)} className="mt-3 w-full rounded-full border border-studio-line bg-[#fffdf9] px-4 py-3 text-base outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-studio-coral disabled:opacity-60" />
+          <p id={`${starField}-classification`} className="mt-4 text-sm font-semibold">Classification</p>
+          <div role="radiogroup" aria-labelledby={`${starField}-classification`} className="mt-2 grid grid-cols-3 gap-1 rounded-full bg-[#efe4d6] p-1">
+            {composerOrder.map((circle) => {
+              const selected = noteCircle === circle
+              return (
+                <button key={circle} type="button" role="radio" aria-checked={selected} disabled={busy || suggestion !== null} onClick={() => setNoteCircle(circle)} className={`min-h-11 rounded-full px-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-coral disabled:opacity-60 ${selected ? 'bg-studio-ink text-studio-ivory' : 'text-studio-ink'}`}>
+                  {circleById(circle).label}
+                </button>
+              )
+            })}
+          </div>
+          {suggestion ? (
+            <div className="mt-4 rounded-2xl border border-[#8e4e00] bg-[#fffdf9] p-4">
+              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-studio-eyebrow">Suggestion for {circleById(suggestion.circle).label}</p>
+              {editingSuggestion ? (
+                <textarea value={suggestionDraft} maxLength={circleItemMaxLength} rows={3} autoComplete="off" disabled={busy} onChange={(event) => setSuggestionDraft(event.target.value)} className={`${fieldClass} mt-3 min-h-24`} />
+              ) : (
+                <p className="mt-2 font-serif text-xl leading-snug">{suggestion.body}</p>
+              )}
+              <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                <button type="button" className={composerInk} disabled={busy} onClick={acceptSuggestion}>Accept</button>
+                <button type="button" className={composerQuiet} disabled={busy} onClick={() => { if (!editingSuggestion) setSuggestionDraft(suggestion.body); setEditingSuggestion(true) }}>Edit</button>
+                <button type="button" className={composerQuiet} disabled={busy} onClick={discardSuggestion}>Discard</button>
               </div>
-              <div className={`relative min-w-0 ${selected?.circle === circle.id ? 'lg:min-h-[24rem] lg:pr-80' : ''}`}>
+            </div>
+          ) : (
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+              <button type="submit" className={composerQuiet} disabled={busy}>Add note</button>
+              <button type="button" className={composerInk} disabled={busy} onClick={generateNote}><Sparkles className="size-4" aria-hidden="true" />Generate with AI</button>
+            </div>
+          )}
+        </form>
+      </section>
+      <section aria-label="Control, Influence, and Concern" className="mt-6">
+        <div className="relative">
+          <div className="experience-circles relative z-10">
+          {circles.map((circle) => (
+            <div key={circle.id} data-circle={circle.id} className="relative rounded-3xl border border-studio-line bg-studio-paper p-4 sm:p-5">
+              <div className={`min-w-0 ${grouped[circle.id].length > 1 ? 'pe-28' : ''}`}>
+                <h3 id={`${starField}-${circle.id}`} className="font-serif text-2xl leading-tight">{circle.label}</h3>
+                <p className="mt-1 max-w-2xl text-sm leading-relaxed text-studio-body">{circleCopy[circle.id]}</p>
+              </div>
+              <div className="min-w-0">
               {grouped[circle.id].length === 0 && !proposals.some((proposal) => proposal.kind === 'phrase' && proposal.circle === circle.id) ? <p className="mt-4 text-sm text-studio-muted">Nothing here yet.</p> : null}
               {grouped[circle.id].length > 0 ? (
                 <TopicCarousel
-                  className="mt-4 lg:mt-1"
+                  className="mt-1"
                   label={circle.label}
+                  cardWidth="note"
+                  navPlacement="corner"
                   items={grouped[circle.id]}
                   index={topicIndex(grouped[circle.id], focus[circle.id])}
                   onIndex={(next) => {
@@ -475,12 +468,12 @@ export function ExperienceClearing({
                     setFocus((current) => ({ ...current, [circle.id]: item.id }))
                   }}
                   renderItem={(item, interactive) => (
-                    <TopicFace item={item} interactive={interactive} open={selectedId === item.id} fill={grouped[circle.id].length > 1} onSelect={() => inspect(item)} />
+                    <TopicFace item={item} concept={displayedConceptForItem(concepts, experienceId, item.id)} interactive={interactive} open={selectedId === item.id} fill={grouped[circle.id].length > 1} onSelect={() => inspect(item)} />
                   )}
                 />
               ) : null}
               {selected && selected.circle === circle.id ? (
-                <div data-topic-detail="" className="z-20 mt-3 w-full max-w-sm rounded-[1.4rem] border border-[#e6d7c6] bg-[#fffaf3] p-4 shadow-[0_18px_40px_rgb(66_51_34/0.1)] lg:absolute lg:right-0 lg:top-0 lg:mt-0 lg:w-72">
+                <div data-topic-detail="" className="z-20 mt-3 w-full max-w-2xl rounded-2xl border border-studio-line bg-[#fffdf9] p-4">
                   {editingItemId === selected.id ? (
                     <form onSubmit={(event) => { event.preventDefault(); saveNote(selected.id) }}>
                       <label htmlFor={`${starField}-${selected.id}`} className="sr-only">Edit {selected.body}</label>
@@ -492,9 +485,26 @@ export function ExperienceClearing({
                     </form>
                   ) : (
                     <>
-                      <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-studio-eyebrow">Phrase</p>
+                      <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-studio-eyebrow">Circle note</p>
                       <p className="mt-2 font-serif text-xl leading-snug">{selected.body}</p>
                       <p className="mt-3 text-sm leading-relaxed text-studio-body"><span className="mr-2 inline-block rounded-full bg-[#f6e4da] px-2.5 py-0.5 text-studio-coral-text">{circle.label}</span>for now. {circle.hint}</p>
+                      {(() => {
+                        const pictured = displayedConceptForItem(concepts, experienceId, selected.id)
+                        const related = conceptsForCircleItem(concepts, experienceId, selected.id).filter((concept) => concept.id !== pictured?.id)
+                        return (
+                          <>
+                            {pictured ? <PicturedConcept concept={pictured} onOpen={() => setDetailConceptId(pictured.id)} /> : null}
+                            {related.length > 0 ? (
+                              <div className="mt-3 grid gap-2">
+                                <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-studio-eyebrow">Other saved visualisations</p>
+                                {related.map((concept) => (
+                                  <button key={concept.id} type="button" className={detailAction} onClick={() => setDetailConceptId(concept.id)}>{concept.title.trim() || 'Saved visualisation'}</button>
+                                ))}
+                              </div>
+                            ) : null}
+                          </>
+                        )
+                      })()}
                       {removingId === selected.id ? (
                         <div className="mt-4 flex flex-wrap gap-2">
                           <p className="w-full text-sm">Remove this?</p>
@@ -531,7 +541,7 @@ export function ExperienceClearing({
                           <button type="button" className={detailAction} disabled={busy} onClick={() => { setChoosingMove(true); setPendingPartnerId(null); setRemovingId(null) }}><ArrowLeftRight className="size-4" aria-hidden="true" />Move</button>
                           <button type="button" className={detailAction} disabled={busy} onClick={() => setRemovingId(selected.id)}><Trash2 className="size-4" aria-hidden="true" />Remove</button>
                           <button type="button" className={detailAction} disabled={busy} onClick={() => { setPendingPartnerId('choose'); setChoosingMove(false) }}><Link2 className="size-4" aria-hidden="true" />Link</button>
-                          <button type="button" className={detailAction} disabled={busy} onClick={() => setVisualisingId(selected.id)}><ImagePlus className="size-4" aria-hidden="true" />Visualise</button>
+                          <button type="button" className={detailAction} disabled={busy} onClick={() => { setImagineNoteId(null); setVisualisingId(selected.id) }}><ImagePlus className="size-4" aria-hidden="true" />Visualise</button>
                           <button type="button" className={textAction} onClick={() => setSelectedId(null)}>Close</button>
                         </div>
                       )}
@@ -549,22 +559,11 @@ export function ExperienceClearing({
                   ))}
                 </div>
               ) : null}
-              {adding === circle.id ? (
-                <form className="mt-4 max-w-xl" onSubmit={(event) => { event.preventDefault(); addNote(circle.id) }}>
-                  <label htmlFor={`${starField}-add-${circle.id}`} className="sr-only">Add to {circle.label}</label>
-                  <input id={`${starField}-add-${circle.id}`} value={drafts[circle.id]} maxLength={circleItemMaxLength} autoComplete="off" placeholder="A few words" onChange={(event) => setDrafts((current) => ({ ...current, [circle.id]: event.target.value }))} className={fieldClass} />
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <button type="submit" className={coralButton} disabled={busy}>Add</button>
-                    <button type="button" className={quietButton} disabled={busy} onClick={() => setAdding(null)}>Cancel</button>
-                  </div>
-                </form>
-              ) : (
-                <button type="button" className={`${textAction} mt-3`} disabled={busy} onClick={() => setAdding(circle.id)}>Add</button>
-              )}
               </div>
             </div>
           ))}
-          <div className="px-4 pb-8 pt-4 sm:px-10 lg:px-12">
+          </div>
+          <div className="px-1 pb-2 pt-4">
             <p className="text-sm text-studio-body">{relationshipVisitNote}</p>
             {heldSentences.length > 0 ? (
               <ul className="mt-3 grid gap-2">
@@ -576,7 +575,6 @@ export function ExperienceClearing({
                 ))}
               </ul>
             ) : null}
-          </div>
           </div>
         </div>
       </section>
@@ -597,6 +595,8 @@ export function ExperienceClearing({
       </div>
       {visualising && experienceId ? (
         <ExperienceVisualise
+          key={visualising.id}
+          imagine={imagineNoteId === visualising.id}
           topic={{
             curiosityId,
             experienceId,
@@ -604,32 +604,99 @@ export function ExperienceClearing({
             circle: visualising.circle,
             originalText: visualising.body,
           }}
-          onClose={() => setVisualisingId(null)}
+          onClose={() => { setVisualisingId(null); setImagineNoteId(null) }}
           onSaved={onRecordConcept}
         />
       ) : null}
+      {detailConcept ? (
+        <div className="fixed inset-0 z-30 overflow-y-auto bg-studio-cream px-4 py-6 sm:px-8 sm:py-10">
+          <div className="mx-auto max-w-5xl">
+            <ConceptEditor
+              concept={detailConcept}
+              workspace={workspace}
+              onChange={onChange}
+              onClose={() => setDetailConceptId(null)}
+              saving={saving}
+              savedConceptId={savedConceptId}
+              closeLabel="Back to this experience"
+            />
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+const cardWell = 'relative aspect-[3/4] w-full shrink-0 overflow-hidden'
+const cardCaption = 'flex min-h-[5.5rem] flex-col gap-1 px-3 py-2.5'
+
+function PicturedConcept({ concept, onOpen }: { concept: ConceptRecord; onOpen: () => void }) {
+  const image = concept.imageSrc.trim()
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const failed = failedSrc !== null && failedSrc === image
+  return (
+    <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start">
+      <div className="relative aspect-[3/4] w-full max-w-48 overflow-hidden rounded-2xl border border-studio-line bg-[#f4ece4]">
+        {image && !failed ? (
+          <img src={image} alt="" onError={() => setFailedSrc(image)} className="h-full w-full object-cover" />
+        ) : (
+          <span className="absolute inset-0 grid place-items-center px-3 text-center text-sm text-studio-muted">This image could not be opened.</span>
+        )}
+      </div>
+      <div className="min-w-0">
+        <p className="font-serif text-xl leading-tight">{concept.title}</p>
+        <button type="button" className={`${detailAction} mt-2`} onClick={onOpen}>Open this concept</button>
+      </div>
     </div>
   )
 }
 
 function TopicFace({
   item,
+  concept,
   interactive,
   open,
   fill,
   onSelect,
 }: {
   item: CircleItem
+  concept: ConceptRecord | null
   interactive: boolean
   open: boolean
   fill: boolean
   onSelect: () => void
 }) {
-  const className = `${open ? topicFaceOpen : topicFaceRest} ${fill ? 'w-full' : 'w-fit'}`
-  if (!interactive) return <div className={className}>{item.body}</div>
+  const image = concept?.imageSrc.trim() ?? ''
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const failed = failedSrc !== null && failedSrc === image
+  const className = `${open ? topicFaceOpen : topicFaceRest} ${fill ? 'max-w-none' : 'max-w-none'}`
+  const label = circleById(item.circle).label
+  const face = (
+    <>
+      {concept ? (
+        <span className={`${cardWell} bg-[#f4ece4]`}>
+          {image && !failed ? (
+            <img src={image} alt="" onError={() => setFailedSrc(image)} className="h-full w-full object-cover" />
+          ) : (
+            <span className="absolute inset-0 grid place-items-center px-3 text-center text-sm text-studio-muted">This image could not be opened.</span>
+          )}
+        </span>
+      ) : (
+        <span className={`${cardWell} flex items-end bg-[#f4ece4] p-3`}>
+          <span className="line-clamp-6 font-serif text-xl leading-snug">{item.body}</span>
+        </span>
+      )}
+      <span className={cardCaption}>
+        <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-studio-eyebrow">{label}</span>
+        {concept ? <span className="truncate font-serif text-lg leading-tight">{concept.title}</span> : null}
+        <span className="line-clamp-2 text-sm leading-snug">{item.body}</span>
+      </span>
+    </>
+  )
+  if (!interactive) return <div className={className}>{face}</div>
   return (
     <button type="button" data-phrase-id={item.id} aria-pressed={open} className={className} onClick={onSelect}>
-      {item.body}
+      {face}
     </button>
   )
 }

@@ -6,6 +6,7 @@ import { ChevronLeft, ChevronRight, Columns2, Pencil } from 'lucide-react'
 import { ArrivalOverlay } from '@/components/studio/arrival/arrival-overlay'
 import { useArrivalCue } from '@/components/studio/arrival/use-arrival-cue'
 import { ComparisonSelect, ConceptComparison } from '@/components/studio/concept-comparison'
+import { WorkspaceGallery } from '@/components/studio/workspace-gallery'
 import { ConceptEditor } from '@/components/studio/concept-editor'
 import { StageMark } from '@/components/studio/stage-mark'
 import { Eyebrow, IconAction, panelClass } from '@/components/studio/studio-ui'
@@ -33,6 +34,7 @@ export function LibraryView({
   onEditClosed,
   saving = false,
   savedConceptId = null,
+  presentation = 'stage',
 }: {
   workspace: Workspace
   onChange: (workspace: Workspace) => void
@@ -44,6 +46,7 @@ export function LibraryView({
   onEditClosed?: () => void
   saving?: boolean
   savedConceptId?: string | null
+  presentation?: 'stage' | 'workspace'
 }) {
   const focusId = useId()
   const [focus, setFocus] = useState(initialFocus)
@@ -149,7 +152,11 @@ export function LibraryView({
     setPair(null)
     setPicks(null)
     setEditingId(concept.id)
-    if (mirror.focusConceptId === workspace.focusConceptId) return
+    if (mirror.focusConceptId === workspace.focusConceptId && (presentation !== 'workspace' || mirror.focusQuestionId === workspace.focusQuestionId)) return
+    if (presentation === 'workspace') {
+      onChange({ ...workspace, focusConceptId: mirror.focusConceptId, focusQuestionId: mirror.focusQuestionId })
+      return
+    }
     onChange({ ...workspace, stage: 'library', focusConceptId: mirror.focusConceptId, focusQuestionId: mirror.focusQuestionId })
   }
 
@@ -193,6 +200,30 @@ export function LibraryView({
     : null
   const gallery = records !== null && concepts.length > 0 && !editing && picks === null && pair === null
   const [compareCue, dismissCompareCue] = useArrivalCue(pair !== null, 'each')
+
+  if (presentation === 'workspace') {
+    return (
+      <WorkspaceGallery
+        concepts={concepts}
+        loading={records === null}
+        error={error}
+        workspace={workspace}
+        names={names}
+        questions={workspace.questions}
+        editing={editing}
+        pair={pair}
+        scopeLabel={focus === allCuriositiesFocus ? null : focusName}
+        openCuriosityId={openCuriosityId}
+        saving={saving}
+        savedConceptId={savedConceptId}
+        onChange={onChange}
+        onPair={setPair}
+        onClosePair={() => { setPair(null); setScopeNotice(null) }}
+        onEdit={revise}
+        onEditClosed={() => { setEditingId(null); onEditClosed?.() }}
+      />
+    )
+  }
 
   return (
     <div className="relative min-w-0">

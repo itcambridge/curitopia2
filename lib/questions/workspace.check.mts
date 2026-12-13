@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { shouldApplyReturnedImage } from '../providers/image-run.ts'
 import { conceptRemainsVisible, originatingQuestionId, questionDispositionMap } from './library-carousel.ts'
-import { addQuestion, addImageCandidate, beginImageSet, branchPartners, duplicateGroups, gardenAfterSavedConcept, gardenConceptForQuestion, gardenOrbit, linkQuestions, mergeQuestions, migrateLegacyQuestions, openVisualise, plantedQuestion, questionPlace, removeBranch, restoreQuestion, saveConcept, selectCandidate, setDisposition, applyImageResult, updateConcept, visualiseFocusQuestion, visualiseQuestions, visualiseTarget, workspaceCounts } from './workspace.ts'
-import { emptyWorkspace } from './workspace.ts'
+import { addQuestion, addImageCandidate, beginImageSet, branchPartners, clearImageDraft, duplicateGroups, emptyWorkspace, gardenAfterSavedConcept, gardenConceptForQuestion, gardenOrbit, linkQuestions, mergeQuestions, migrateLegacyQuestions, openVisualise, plantedQuestion, prepareQuestionVisual, questionPlace, removeBranch, restoreQuestion, saveConcept, selectCandidate, setDisposition, applyImageResult, updateConcept, visualiseFocusQuestion, visualiseQuestions, visualiseTarget, workspaceCounts } from './workspace.ts'
 import { titleProblem } from './title.ts'
 import assert from 'node:assert/strict'
 
@@ -222,6 +221,25 @@ assert.equal(returned.focusConceptId, kept.concepts[0].id)
 assert.equal(gardenOrbit(returned.questions, returned.concepts).orbit.find((node) => node.key === anchorId)?.kind, 'blossom')
 assert.equal(gardenAfterSavedConcept(visualising, anchorId, 'missing-concept'), visualising)
 assert.equal(gardenAfterSavedConcept({ ...visualising, stage: 'library' }, anchorId, kept.concepts[0].id).stage, 'library')
+assert.equal(prepareQuestionVisual(kept, anchorId), kept)
+const plantedLeaf = addQuestion(emptyWorkspace(), 'Why do leaves turn')
+const freshId = plantedLeaf.focusQuestionId ?? ''
+const prepared = prepareQuestionVisual(plantedLeaf, freshId)
+assert.equal(prepared.stage, 'visualise')
+assert.equal(prepared.questions[0]?.originalText, 'Why do leaves turn')
+assert.equal(prepared.questions[0]?.consideredText, null)
+assert.equal(prepared.questions.length, 1)
+const preparedAgain = prepareQuestionVisual({
+  ...prepared,
+  questions: prepared.questions.map((item) => item.id === freshId ? { ...item, consideredText: 'A direction already kept.' } : item),
+}, freshId)
+assert.equal(preparedAgain.questions[0]?.consideredText, 'A direction already kept.')
+const drafted = beginImageSet(prepared, freshId, 'Why do leaves turn')
+const cleared = clearImageDraft(drafted, freshId)
+assert.equal(cleared.stage, 'gather')
+assert.equal(cleared.drafts.length, 0)
+assert.equal(cleared.questions.length, 1)
+assert.equal(cleared.questions[0]?.originalText, 'Why do leaves turn')
 const beforeSave = openVisualise(chosen, anchorId)
 assert.equal(visualiseFocusQuestion(beforeSave)?.id, anchorId)
 assert.equal(visualiseFocusQuestion({ ...beforeSave, focusQuestionId: null }), null)

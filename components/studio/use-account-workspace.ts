@@ -9,7 +9,7 @@ import { getCuriosity, rememberCuriosityStage, renameCuriosity } from '@/lib/que
 import { branchesEqual, listBranches, syncBranchChanges } from '@/lib/questions/supabase-branches'
 import { questionsEqual, syncQuestionChanges } from '@/lib/questions/question-sync'
 import { curiosityDraftRepository } from '@/lib/questions/store'
-import { listQuestions } from '@/lib/questions/supabase-questions'
+import { listQuestions, removeQuestionIfUnkept } from '@/lib/questions/supabase-questions'
 import { createClient } from '@/lib/supabase/client'
 import type { ConceptRecord, QuestionBranch, QuestionRecord, Workspace } from '@/lib/questions/types'
 import { studioPath } from '@/lib/paths'
@@ -168,10 +168,13 @@ export function useAccountWorkspace(curiosityId: string, reviseConceptId: string
         setStoreError('The account is not loaded, so this change was not saved.')
         return 'The account is not loaded, so this change was not saved.'
       }
+      const createdQuestionIds = resolved.questions.filter((item) => !base.questions.some((previous) => previous.id === item.id)).map((item) => item.id)
+      let questionsSaved = false
       try {
         let questions = base.questions
         if (questionsChanged) {
           await syncQuestionChanges(base.questions, resolved.questions, curiosityId)
+          questionsSaved = true
           questions = await listQuestions(curiosityId)
           confirmed.current = { ...confirmed.current, questions }
         }
@@ -204,6 +207,16 @@ export function useAccountWorkspace(curiosityId: string, reviseConceptId: string
         }
         return null
       } catch (error) {
+        const problem = error instanceof Error ? error.message : 'The change could not be saved to the account.'
+        if (questionsSaved && conceptsChanged) {
+          for (const id of createdQuestionIds) {
+            try {
+              await removeQuestionIfUnkept(id, curiosityId, problem)
+            } catch {
+              // The question stays when cleanup cannot be confirmed. The save is still a failure.
+            }
+          }
+        }
         let questions = confirmed.current.questions
         let concepts = confirmed.current.concepts
         let branches = confirmed.current.branches
@@ -226,7 +239,6 @@ export function useAccountWorkspace(curiosityId: string, reviseConceptId: string
         confirmed.current = reverted
         if (current.current === resolved) show(reverted)
         setSavedConceptId(null)
-        const problem = error instanceof Error ? error.message : 'The change could not be saved to the account.'
         setStoreError(problem)
         return problem
       }

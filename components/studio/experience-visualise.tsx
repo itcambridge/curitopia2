@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { ExperienceNoteImage } from '@/components/studio/experience-note-image'
+import { quietButton } from '@/components/studio/studio-ui'
 import { ExperienceTopicVisualisation, type ExperienceVisualTopic } from '@/components/studio/visualise-stage'
 import { withBasePath } from '@/lib/paths'
 import { circleName } from '@/lib/questions/experience-content'
@@ -26,15 +28,18 @@ function discardSnapshot(token: string) {
 
 export function ExperienceVisualise({
   topic,
+  imagine = false,
   onClose,
   onSaved,
 }: {
   topic: Omit<ExperienceVisualTopic, 'snapshotToken'>
+  imagine?: boolean
   onClose: () => void
   onSaved: (concept: ConceptRecord) => Promise<void>
 }) {
   const [opened, setOpened] = useState<OpenedSnapshot | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
+  const [openAttempt, setOpenAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   const tokenRef = useRef('')
   const savingRef = useRef(false)
@@ -85,7 +90,7 @@ export function ExperienceVisualise({
       releasedRef.current = true
       if (token) discardSnapshot(token)
     }
-  }, [topic.curiosityId, topic.experienceId, topic.itemId])
+  }, [topic.curiosityId, topic.experienceId, topic.itemId, openAttempt])
 
   function noteSaving(active: boolean) {
     savingRef.current = active
@@ -113,7 +118,12 @@ export function ExperienceVisualise({
           <button type="button" className="min-h-11 text-sm font-semibold text-studio-ink underline decoration-studio-line underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-coral disabled:cursor-not-allowed disabled:opacity-50" disabled={saving} onClick={closeIfIdle}>Back to this topic</button>
         </div>
         {problem ? <p role="alert" className="rounded-2xl bg-studio-coral/20 px-4 py-3 text-sm">{problem}</p> : null}
-        {frozen ? <ExperienceTopicVisualisation topic={frozen} onClose={closeIfIdle} onSaved={onSaved} onSavingChange={noteSaving} /> : null}
+        {imagine && problem ? <button type="button" className={quietButton} onClick={() => setOpenAttempt((attempt) => attempt + 1)}>Try again</button> : null}
+        {frozen ? (
+          imagine
+            ? <ExperienceNoteImage topic={frozen} onClose={closeIfIdle} onSaved={onSaved} onSavingChange={noteSaving} />
+            : <ExperienceTopicVisualisation topic={frozen} onClose={closeIfIdle} onSaved={onSaved} onSavingChange={noteSaving} />
+        ) : null}
       </div>
     </div>
   )

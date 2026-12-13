@@ -1,3 +1,4 @@
+import { unkeptQuestionCanBeRemoved } from '@/lib/questions/exploration'
 import { createClient } from '@/lib/supabase/client'
 import type { Disposition, QuestionRecord } from '@/lib/questions/types'
 
@@ -87,6 +88,14 @@ export async function insertQuestion(question: QuestionRecord, curiosityId: stri
     merged_into_id: question.mergedIntoId,
   })
   if (error) throw new Error(questionSaveMessage(error))
+}
+
+export async function removeQuestionIfUnkept(id: string, curiosityId: string, failure: string) {
+  const { supabase } = await signedInUserId()
+  const links = await supabase.from('concept_questions').select('id').eq('question_id', id).eq('curiosity_id', curiosityId).limit(1)
+  if (links.error) return
+  if (!unkeptQuestionCanBeRemoved({ createdInThisSave: true, failure, hasProvenanceLink: (links.data ?? []).length > 0 })) return
+  await supabase.from('questions').delete().eq('id', id).eq('curiosity_id', curiosityId)
 }
 
 export async function updateQuestion(id: string, patch: QuestionPatch, curiosityId: string) {

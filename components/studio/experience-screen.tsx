@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { ExperienceWorkspace } from '@/components/studio/experience-workspace'
 import { LeaveGuard } from '@/components/studio/leave-guard'
 import { StudioShell } from '@/components/studio/studio-shell'
+import { curiosityFontClass } from '@/components/studio/curiosity-fonts'
 import { Eyebrow, panelClass } from '@/components/studio/studio-ui'
 import { useAccountWorkspace } from '@/components/studio/use-account-workspace'
 import { experienceClientProductionOpen, experienceWriteTarget, type ExperienceProductionDecision, type ExperienceWriteTarget } from '@/lib/questions/experience'
@@ -111,24 +112,26 @@ export function ExperienceScreen({
   return (
     <LeaveGuard>
       <StudioShell stage={account.workspace.stage} counts={workspaceCounts(account.workspace)} onStage={(stage) => { void openStage(stage) }} email={account.email} curiosityId={curiosityId} curiosityName={account.curiosityName ?? name} onBeforeLeave={account.holdDrafts} onSignOut={() => { void account.signOut() }} experienceActive>
-        <div className="min-w-0">
+        <div className={`${curiosityFontClass} experience-page min-w-0 rounded-3xl`}>
           {!ready ? <p className="text-sm text-studio-muted">Opening the experience…</p> : missing ? (
             <section className={`${panelClass} mt-8`}>
               <p className="text-sm">This curiosity is not in your account. <Link className="font-semibold underline-offset-2 hover:underline" href={studioPath('/')}>Return to your curiosities</Link></p>
             </section>
           ) : (
             <>
-              <header className="mb-8">
+              <header className="mb-6 min-w-0">
+                <h2 className="truncate font-serif text-2xl leading-none sm:text-3xl">{name}</h2>
                 <Eyebrow>Experience</Eyebrow>
-                <h2 className="mt-2 font-serif text-4xl leading-[0.98] tracking-[-0.04em] sm:text-5xl">{name}</h2>
+              </header>
+              <div className="mb-6">
                 {writeTarget === 'production' && release === 'split' ? <p className="mt-4 text-sm leading-relaxed text-studio-body">{mismatchNotice}</p> : null}
                 {writeTarget === 'production' && release !== 'split' ? <p className="mt-4 text-sm leading-relaxed text-studio-body">{productionNotice}</p> : null}
                 {writeTarget === 'refused' ? <p className="mt-4 text-sm leading-relaxed text-studio-body">{refusedNotice}</p> : null}
                 {contentNotice ? <p role="alert" className="mt-4 text-sm">{contentNotice}</p> : null}
                 {error ? <p role="alert" className="mt-4 text-sm">{error}</p> : null}
-              </header>
+              </div>
               {writeTarget === 'allowed' && experienceId ? (
-                <ExperienceWorkspace key={experienceId} curiosityId={curiosityId} experienceId={experienceId} northStar={northStar} items={items} productionOpen={productionDecision === 'open'} concepts={account.workspace.concepts} conceptsLoaded={account.conceptsLoaded} workspace={account.workspace} onChange={(next) => { void account.write(next) }} saving={account.saving} savedConceptId={account.savedConceptId} onRecordConcept={async (concept) => {
+                <ExperienceWorkspace key={experienceId} curiosityId={curiosityId} experienceId={experienceId} northStar={northStar} items={items} productionOpen={productionDecision === 'open'} concepts={account.workspace.concepts} workspace={account.workspace} onChange={(next) => { void account.write(next) }} saving={account.saving} savedConceptId={account.savedConceptId} onRecordConcept={async (concept) => {
                   const problem = await account.write((current) => ({
                     ...current,
                     concepts: [concept, ...current.concepts.filter((item) => item.id !== concept.id)],

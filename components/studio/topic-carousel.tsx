@@ -54,6 +54,7 @@ export function TopicCarousel<T extends { id: string }>({
   className = '',
   itemNoun = 'topic',
   cardWidth = 'topic',
+  navPlacement = 'below',
 }: {
   label: string
   items: readonly T[]
@@ -62,7 +63,8 @@ export function TopicCarousel<T extends { id: string }>({
   renderItem: (item: T, interactive: boolean) => ReactNode
   className?: string
   itemNoun?: string
-  cardWidth?: 'topic' | 'collection'
+  cardWidth?: 'topic' | 'collection' | 'note'
+  navPlacement?: 'below' | 'corner'
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const indexRef = useRef(index)
@@ -181,9 +183,22 @@ export function TopicCarousel<T extends { id: string }>({
 
   if (count === 0) return null
   const collectionSlide = 'w-[82%] max-w-[30rem] shrink-0 snap-start @min-[52rem]:w-[min(42%,30rem)]'
-  const slideClass = cardWidth === 'collection'
-    ? collectionSlide
-    : count === 1 ? 'w-fit max-w-full shrink-0' : 'w-[82%] shrink-0 snap-start'
+  const noteSlide = 'flex w-48 shrink-0 snap-start'
+  const slideClass = cardWidth === 'note'
+    ? noteSlide
+    : cardWidth === 'collection'
+      ? collectionSlide
+      : count === 1 ? 'w-fit max-w-full shrink-0' : 'w-[82%] shrink-0 snap-start'
+  const nav = count > 1 ? (
+    <>
+      <IconAction label={`Previous ${label} ${itemNoun}`} treatment="quiet" tipAlign="start" onClick={() => go(-1)}>
+        <ChevronLeft aria-hidden="true" />
+      </IconAction>
+      <IconAction label={`Next ${label} ${itemNoun}`} treatment="quiet" tipAlign="end" onClick={() => go(1)}>
+        <ChevronRight aria-hidden="true" />
+      </IconAction>
+    </>
+  ) : null
 
   return (
     <div
@@ -194,10 +209,11 @@ export function TopicCarousel<T extends { id: string }>({
       onKeyDown={onKeyDown}
       className={`@container min-w-0 outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-studio-coral ${className}`}
     >
+      {navPlacement === 'corner' ? <div className="absolute end-4 top-4 z-10 flex items-center gap-2">{nav}</div> : null}
       <div
         ref={scrollerRef}
         data-topic-scroller=""
-        className="flex touch-pan-x snap-x snap-mandatory items-start gap-3 overflow-x-auto overscroll-x-contain px-2 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex touch-pan-x snap-x snap-mandatory items-stretch gap-3 overflow-x-auto overscroll-x-contain py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         onPointerDown={() => {
           movedRef.current = false
           drivingRef.current = false
@@ -227,16 +243,7 @@ export function TopicCarousel<T extends { id: string }>({
         ))}
       </div>
       <p className="sr-only" aria-live="polite">{label}, {index + 1} of {count}</p>
-      {count > 1 ? (
-        <div className="mt-1 flex items-center gap-2">
-          <IconAction label={`Previous ${label} ${itemNoun}`} treatment="quiet" tipAlign="start" onClick={() => go(-1)}>
-            <ChevronLeft aria-hidden="true" />
-          </IconAction>
-          <IconAction label={`Next ${label} ${itemNoun}`} treatment="quiet" tipAlign="end" onClick={() => go(1)}>
-            <ChevronRight aria-hidden="true" />
-          </IconAction>
-        </div>
-      ) : null}
+      {navPlacement === 'below' && nav ? <div className="mt-1 flex items-center gap-2">{nav}</div> : null}
     </div>
   )
 }

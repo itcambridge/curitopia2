@@ -151,8 +151,15 @@ export function draftFor(workspace: Workspace, questionId: string) {
   return workspace.drafts.find((draft) => draft.questionId === questionId) ?? null
 }
 
+// The image prompt is an accepted considered wording when one exists.
+// Otherwise it is the original question. This does not copy either field.
+export function generationWording(item: QuestionRecord) {
+  return item.consideredText?.trim() || item.originalText.trim()
+}
+
 export function draftIsCurrent(item: QuestionRecord, draft: CandidateDraft | null) {
-  return Boolean(draft && item.consideredText && draft.forConsideredText === item.consideredText)
+  const prompt = generationWording(item)
+  return Boolean(draft && prompt && draft.forConsideredText === prompt)
 }
 
 function storedCandidate(candidate: ImageSetResult['candidates'][number]): StoredCandidate {
@@ -173,7 +180,7 @@ function orderedCandidates(candidates: StoredCandidate[]) {
 export function beginImageSet(workspace: Workspace, questionId: string, forConsideredText: string): Workspace {
   const item = question(workspace, questionId)
   const prompt = forConsideredText.trim()
-  if (!item || item.consideredText?.trim() !== prompt) return workspace
+  if (!item || generationWording(item) !== prompt) return workspace
   const draft: CandidateDraft = {
     questionId,
     forConsideredText: prompt,
@@ -198,7 +205,7 @@ export function addImageCandidate(workspace: Workspace, questionId: string, resu
   const item = question(workspace, questionId)
   const prompt = forConsideredText.trim()
   const incoming = result.candidates[0]
-  if (!item || item.consideredText?.trim() !== prompt || !incoming?.src) return workspace
+  if (!item || generationWording(item) !== prompt || !incoming?.src) return workspace
   const existing = draftFor(workspace, questionId)
   const base: CandidateDraft = existing && existing.forConsideredText === prompt
     ? existing
@@ -325,7 +332,7 @@ export function saveConcept(workspace: Workspace, anchorId: string, title: strin
   const item = question(workspace, anchorId)
   const chosen = selectedCandidate(workspace, anchorId)
   const draft = draftFor(workspace, anchorId)
-  if (!item?.consideredText || !chosen || !draft) return workspace
+  if (!item || !generationWording(item) || !chosen || !draft) return workspace
   const stamp = now()
   const concept: ConceptRecord = {
     id: crypto.randomUUID(),
@@ -417,6 +424,25 @@ export function gardenAfterSavedConcept(workspace: Workspace, questionId: string
 export function openVisualise(workspace: Workspace, questionId: string): Workspace {
   if (!visualiseQuestions(workspace).some((item) => item.id === questionId)) return workspace
   return { ...workspace, stage: 'visualise', focusQuestionId: questionId, focusConceptId: null }
+}
+
+// Opens Visualise. It does not invent a considered wording from the original question.
+export function prepareQuestionVisual(workspace: Workspace, questionId: string): Workspace {
+  return openVisualise(workspace, questionId)
+}
+
+// Drops the unsaved image draft and leaves Visualise.
+// The question itself stays in the curiosity.
+export function clearImageDraft(workspace: Workspace, questionId: string): Workspace {
+  const drafts = workspace.drafts.filter((draft) => draft.questionId !== questionId)
+  const leave = workspace.stage === 'visualise' && workspace.focusQuestionId === questionId
+  if (drafts.length === workspace.drafts.length && !leave) return workspace
+  return {
+    ...workspace,
+    drafts,
+    stage: leave ? 'gather' : workspace.stage,
+    focusQuestionId: questionId,
+  }
 }
 
 export function duplicateGroups(workspace: Workspace) {

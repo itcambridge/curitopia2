@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { experienceGallery, galleryHasVisualisations } from './experience-gallery.ts'
+import { conceptsForCircleItem, displayedConceptForItem, experienceGallery, galleryHasVisualisations, unlinkedExperienceConcepts } from './experience-gallery.ts'
 import type { ConceptRecord } from './types.ts'
 
 const experienceId = '22222222-2222-4222-8222-222222222222'
@@ -97,6 +97,22 @@ assert.equal(galleryHasVisualisations(experienceGallery([], experienceId)), fals
 assert.equal(galleryHasVisualisations(grouped), true)
 assert.equal(experienceGallery([concern], otherExperienceId).concern.length, 0)
 
+const earlier = experienceConcept('concern-earlier', 'concern', '2026-04-01T00:00:00.000Z', {
+  experienceSource: {
+    linkId: 'link-concern-earlier',
+    experienceId,
+    itemId: 'item-concern-new',
+    curiosityId: '11111111-1111-4111-8111-111111111111',
+    circle: 'concern',
+    originalText: 'Original concern-earlier',
+  },
+})
+assert.equal(displayedConceptForItem([earlier, concern, missingImage], experienceId, 'item-concern-new')?.id, 'concern-new')
+assert.deepEqual(conceptsForCircleItem([earlier, concern], experienceId, 'item-concern-new').map((item) => item.id), ['concern-new', 'concern-earlier'])
+assert.equal(displayedConceptForItem([missingImage], experienceId, 'item-missing-image'), null)
+assert.deepEqual(unlinkedExperienceConcepts([garden, otherExperience, concernOlder, concern, missingImage], experienceId, ['item-concern-new']).map((item) => item.id), ['concern-old', 'missing-image'])
+assert.deepEqual(unlinkedExperienceConcepts([concernOlder, concern, missingImage], experienceId, ['item-concern-new', 'item-missing-image']).map((item) => item.id), ['concern-old'])
+
 const gallery = readFileSync(new URL('../../components/studio/experience-gallery.tsx', import.meta.url), 'utf8')
 const carousel = readFileSync(new URL('../../components/studio/topic-carousel.tsx', import.meta.url), 'utf8')
 const editor = readFileSync(new URL('../../components/studio/concept-editor.tsx', import.meta.url), 'utf8')
@@ -106,17 +122,20 @@ const proposals = readFileSync(new URL('./experience-proposals.ts', import.meta.
 const concepts = readFileSync(new URL('./supabase-concepts.ts', import.meta.url), 'utf8')
 assert.equal(gallery.includes('TopicCarousel'), true)
 assert.equal(gallery.includes('itemNoun="visualisation"'), true)
-assert.equal(gallery.includes('cardWidth="collection"'), true)
-assert.equal(gallery.includes('aspect-square'), true)
-assert.equal(gallery.includes('object-contain'), true)
+assert.equal(gallery.includes('cardWidth="note"'), true)
+assert.equal(gallery.includes('aspect-[3/4]'), true)
+assert.equal(gallery.includes('object-cover'), true)
 assert.equal(gallery.includes('aspect-[4/5]'), false)
+assert.equal(gallery.includes('Images from this experience'), false)
+assert.equal(gallery.includes('Your ideas, brought to life.'), false)
+assert.equal(gallery.includes('unlinkedExperienceConcepts'), true)
+assert.equal(gallery.includes('kept.length === 0) return null'), true)
 assert.equal(carousel.includes("cardWidth = 'topic'"), true)
 assert.equal(carousel.includes('w-[82%] shrink-0 snap-start'), true)
 assert.equal(carousel.includes('w-[82%] max-w-[30rem]'), true)
 assert.equal(carousel.includes('@min-[52rem]:w-[min(42%,30rem)]'), true)
-assert.equal(gallery.includes('No visualisations here yet.'), true)
-assert.equal(gallery.includes('Your ideas, brought to life.'), true)
-assert.equal(gallery.includes('Your images will appear here.'), true)
+assert.equal(gallery.includes('Earlier visualisations'), true)
+assert.equal(gallery.includes('no longer in the circles'), true)
 const workspace = readFileSync(new URL('../../components/studio/experience-workspace.tsx', import.meta.url), 'utf8')
 const galleryAt = workspace.indexOf('<ExperienceGallery')
 const conversationAt = workspace.indexOf('<ExperienceConversation')

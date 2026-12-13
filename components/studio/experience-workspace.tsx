@@ -17,7 +17,6 @@ export function ExperienceWorkspace({
   productionOpen,
   onRecordConcept,
   concepts,
-  conceptsLoaded,
   workspace,
   onChange,
   saving,
@@ -30,7 +29,6 @@ export function ExperienceWorkspace({
   productionOpen: boolean
   onRecordConcept: (concept: ConceptRecord) => Promise<void>
   concepts: readonly ConceptRecord[]
-  conceptsLoaded: boolean
   workspace: Workspace
   onChange: (workspace: Workspace) => void
   saving: boolean
@@ -56,37 +54,40 @@ export function ExperienceWorkspace({
 
   return (
     <div className="grid min-w-0 gap-10">
+    <ExperienceClearing
+      curiosityId={curiosityId}
+      experienceId={experienceId}
+      northStar={northStar}
+      items={items}
+      proposals={proposals}
+      heldExperiments={heldExperiments}
+      productionOpen={productionOpen}
+      concepts={concepts}
+      workspace={workspace}
+      onChange={onChange}
+      saving={saving}
+      savedConceptId={savedConceptId}
+      onBind={setActions}
+      onSettled={(id) => setProposals((current) => withoutProposal(current, id))}
+      onHold={onHold}
+      onRecordConcept={onRecordConcept}
+    />
     <ExperienceGallery
       experienceId={experienceId}
+      items={items}
       concepts={concepts}
-      conceptsLoaded={conceptsLoaded}
       workspace={workspace}
       onChange={onChange}
       saving={saving}
       savedConceptId={savedConceptId}
     />
-    <div className="grid min-w-0 items-start gap-8 lg:grid-cols-[minmax(18rem,26rem)_minmax(0,1fr)] lg:gap-6">
-      <ExperienceConversation
-        curiosityId={curiosityId}
-        experienceId={experienceId}
-        proposals={proposals}
-        actions={actions}
-        onReading={onReading}
-      />
-      <ExperienceClearing
-        curiosityId={curiosityId}
-        experienceId={experienceId}
-        northStar={northStar}
-        items={items}
-        proposals={proposals}
-        heldExperiments={heldExperiments}
-        productionOpen={productionOpen}
-        onBind={setActions}
-        onSettled={(id) => setProposals((current) => withoutProposal(current, id))}
-        onHold={onHold}
-        onRecordConcept={onRecordConcept}
-      />
-    </div>
+    <ExperienceConversation
+      curiosityId={curiosityId}
+      experienceId={experienceId}
+      proposals={proposals}
+      actions={actions}
+      onReading={onReading}
+    />
     </div>
   )
 }

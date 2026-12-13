@@ -12,7 +12,7 @@ import { Eyebrow, IconAction, questionListClass, questionListItemClass } from '@
 
 const shelfDots = ['bg-studio-coral', 'bg-studio-violet', 'bg-studio-mint', 'bg-studio-grove']
 
-export function GatherStage({ workspace, onChange, saveIssue, branchNotice = null, onOpenConcept }: { workspace: Workspace; onChange: (workspace: Workspace) => void; saveIssue: string | null; branchNotice?: string | null; onOpenConcept: (concept: ConceptRecord) => void }) {
+export function GatherStage({ workspace, onChange, saveIssue, branchNotice = null, onOpenConcept, presentation = 'garden', onExplore }: { workspace: Workspace; onChange: (workspace: Workspace) => void; saveIssue: string | null; branchNotice?: string | null; onOpenConcept: (concept: ConceptRecord) => void; presentation?: 'garden' | 'questions'; onExplore?: (questionId: string) => void }) {
   const [text, setText] = useState('')
   const submitted = useRef<{ id: string; text: string } | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -61,6 +61,10 @@ export function GatherStage({ workspace, onChange, saveIssue, branchNotice = nul
   }
 
   function visualise(questionId: string) {
+    if (onExplore) {
+      onExplore(questionId)
+      return
+    }
     const next = openVisualise(workspace, questionId)
     if (next !== workspace) {
       setError(null)
@@ -69,6 +73,33 @@ export function GatherStage({ workspace, onChange, saveIssue, branchNotice = nul
     }
     if (gardenConceptForQuestion(workspace.concepts, questionId)) setError(blossomedQuestionNotice)
   }
+
+  const questionLists = (
+    <>
+      {activeQuestions.length > 0 && (
+        <ul id="captured-questions" aria-label="Captured questions" className={presentation === 'questions' ? 'flex flex-col gap-3' : `order-4 mt-8 border-t border-studio-line pt-6 ${questionListClass}`}>
+          {activeQuestions.map((item) => (
+            <QuestionCard key={item.id} item={item} workspace={workspace} onChange={onChange} branchNotice={branchNotice} editingId={editingId} setEditingId={setEditingId} setCorrection={setCorrection} correction={correction} visualisable={visualisable} onVisualise={visualise} onOpenConcept={onOpenConcept} setError={setError} stacked={presentation === 'questions'} />
+          ))}
+        </ul>
+      )}
+      {discardedQuestions.length > 0 && (
+        <details className={presentation === 'questions' ? 'mt-4' : 'order-4 mt-6'}>
+          <summary className="cursor-pointer text-sm font-semibold">Set aside ({discardedQuestions.length})</summary>
+          <ul aria-label="Discarded questions" className={presentation === 'questions' ? 'mt-4 flex flex-col gap-3' : `mt-4 ${questionListClass}`}>
+            {discardedQuestions.map((item) => (
+              <QuestionCard key={item.id} item={item} workspace={workspace} onChange={onChange} branchNotice={branchNotice} editingId={editingId} setEditingId={setEditingId} setCorrection={setCorrection} correction={correction} visualisable={visualisable} onVisualise={visualise} onOpenConcept={onOpenConcept} setError={setError} stacked={presentation === 'questions'} />
+            ))}
+          </ul>
+        </details>
+      )}
+      {presentation === 'questions' && activeQuestions.length === 0 && discardedQuestions.length === 0 ? (
+        <p className="text-sm text-studio-body">Questions you ask are kept here, including ones that do not yet have an image.</p>
+      ) : null}
+    </>
+  )
+
+  if (presentation === 'questions') return <div className="min-w-0">{questionLists}</div>
 
   return (
     <div className="min-w-0">
@@ -139,23 +170,7 @@ export function GatherStage({ workspace, onChange, saveIssue, branchNotice = nul
             </div>
             {error && <p role="alert" className="mt-3 text-sm text-studio-coral-text">{error}</p>}
           </form>
-          {activeQuestions.length > 0 && (
-            <ul id="captured-questions" aria-label="Captured questions" className={`order-4 mt-8 border-t border-studio-line pt-6 ${questionListClass}`}>
-              {activeQuestions.map((item) => (
-                <QuestionCard key={item.id} item={item} workspace={workspace} onChange={onChange} branchNotice={branchNotice} editingId={editingId} setEditingId={setEditingId} setCorrection={setCorrection} correction={correction} visualisable={visualisable} onVisualise={visualise} onOpenConcept={onOpenConcept} setError={setError} />
-              ))}
-            </ul>
-          )}
-          {discardedQuestions.length > 0 && (
-            <details className="order-4 mt-6">
-              <summary className="cursor-pointer text-sm font-semibold">Set aside ({discardedQuestions.length})</summary>
-              <ul aria-label="Discarded questions" className={`mt-4 ${questionListClass}`}>
-                {discardedQuestions.map((item) => (
-                  <QuestionCard key={item.id} item={item} workspace={workspace} onChange={onChange} branchNotice={branchNotice} editingId={editingId} setEditingId={setEditingId} setCorrection={setCorrection} correction={correction} visualisable={visualisable} onVisualise={visualise} onOpenConcept={onOpenConcept} setError={setError} />
-                ))}
-              </ul>
-            </details>
-          )}
+          {questionLists}
         </section>
         <div className="flex flex-col gap-5">
           <div className="rounded-3xl bg-studio-mint p-6">
@@ -230,6 +245,7 @@ function QuestionCard({
   onVisualise,
   onOpenConcept,
   setError,
+  stacked = false,
 }: {
   item: QuestionRecord
   workspace: Workspace
@@ -243,6 +259,7 @@ function QuestionCard({
   onVisualise: (id: string) => void
   onOpenConcept: (concept: ConceptRecord) => void
   setError: (value: string | null) => void
+  stacked?: boolean
 }) {
   const [target, setTarget] = useState('')
   const partners = branchPartners(workspace, item.id)
@@ -256,7 +273,7 @@ function QuestionCard({
   useScreenDraft(target !== '' || (editing && correction.trim() !== item.originalText.trim()))
 
   return (
-    <li id={`question-${item.id}`} className={`${questionListItemClass} flex`}>
+    <li id={`question-${item.id}`} className={stacked ? 'flex w-full min-w-0' : `${questionListItemClass} flex`}>
       <article className={`flex min-w-0 flex-1 flex-col rounded-3xl border-2 p-4 ${editing ? 'border-studio-coral bg-studio-paper' : parked ? 'border-studio-line bg-studio-cream' : 'border-studio-line bg-studio-paper'}`}>
         <Eyebrow>{questionPlace(workspace, item)}</Eyebrow>
         {editing ? (
@@ -300,9 +317,15 @@ function QuestionCard({
                 </button>
               ) : null}
               {visualisable.has(item.id) && (
-                <IconAction label={`Visualise: ${item.originalText}`} treatment="quiet" tipAlign="start" onClick={() => onVisualise(item.id)}>
-                  <Image aria-hidden="true" />
-                </IconAction>
+                stacked ? (
+                  <button type="button" aria-label={`Visualise: ${item.originalText}`} className="min-h-11 rounded-xl px-2 text-sm font-semibold text-studio-ink underline decoration-studio-line underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-studio-coral" onClick={() => onVisualise(item.id)}>
+                    See what this inspires
+                  </button>
+                ) : (
+                  <IconAction label={`Visualise: ${item.originalText}`} treatment="quiet" tipAlign="start" onClick={() => onVisualise(item.id)}>
+                    <Image aria-hidden="true" />
+                  </IconAction>
+                )
               )}
               {(parked || discarded) && (
                 <IconAction label="Restore this question" treatment="quiet" onClick={() => onChange(restoreQuestion(workspace, item.id))}>
